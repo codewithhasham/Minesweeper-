@@ -3,20 +3,24 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <string>
+#include <windows.h>
+#include <conio.h>
+#include <limits>
+
 using namespace std;
 
-const int SIZE = 9;
+const int BOARD_SIZE = 9;
 const int MINES = 10;
 
-char board[SIZE][SIZE];
-bool revealed[SIZE][SIZE];
+char board[BOARD_SIZE][BOARD_SIZE];
+bool revealed[BOARD_SIZE][BOARD_SIZE];
 
 int score = 0;
 int highScore = 0;
 
 // Load previous high score
 void loadHighScore() {
-
     ifstream file("highscore.txt");
 
     if (file.is_open()) {
@@ -27,74 +31,75 @@ void loadHighScore() {
 
 // Save high score
 void saveHighScore() {
-
     if (score > highScore) {
-
         highScore = score;
 
         ofstream file("highscore.txt");
 
-        file << highScore;
-        file.close();
-
-        cout << "\nNEW HIGH SCORE!\n";
+        if (file.is_open()) {
+            file << highScore;
+            file.close();
+        }
     }
-
-    cout << "\nYour Score: " << score << endl;
-    cout << "High Score: " << highScore << endl;
 }
 
+// Initialize the game board
 void initializeGame() {
 
-    // Initialize board and hidden cells
-    for (int i = 0; i < SIZE; i++) {
-        for (int j = 0; j < SIZE; j++) {
+    for (int i = 0; i < BOARD_SIZE; i++) {
+        for (int j = 0; j < BOARD_SIZE; j++) {
             board[i][j] = '0';
             revealed[i][j] = false;
         }
     }
 
-    // Place 10 random mines
-    int count = 0;
+    // Place mines randomly
+    int placedMines = 0;
 
-    while (count < MINES) {
-        int row = rand() % SIZE;
-        int col = rand() % SIZE;
+    while (placedMines < MINES) {
+
+        int row = rand() % BOARD_SIZE;
+        int col = rand() % BOARD_SIZE;
 
         if (board[row][col] != '*') {
             board[row][col] = '*';
-            count++;
+            placedMines++;
         }
     }
 
-    // Calculate nearby mine numbers
-    for (int i = 0; i < SIZE; i++) {
-        for (int j = 0; j < SIZE; j++) {
+    // Calculate nearby mines
+    for (int i = 0; i < BOARD_SIZE; i++) {
 
-            if (board[i][j] == '*')
+        for (int j = 0; j < BOARD_SIZE; j++) {
+
+            if (board[i][j] == '*') {
                 continue;
+            }
 
-            int mines = 0;
+            int minesNearby = 0;
 
             for (int r = -1; r <= 1; r++) {
+
                 for (int c = -1; c <= 1; c++) {
 
                     int nr = i + r;
                     int nc = j + c;
 
-                    if (nr >= 0 && nr < SIZE &&
-                        nc >= 0 && nc < SIZE &&
+                    if (nr >= 0 && nr < BOARD_SIZE &&
+                        nc >= 0 && nc < BOARD_SIZE &&
                         board[nr][nc] == '*') {
-                        mines++;
+
+                        minesNearby++;
                     }
                 }
             }
 
-            board[i][j] = '0' + mines;
+            board[i][j] = '0' + minesNearby;
         }
     }
 }
 
+// Display the board
 void displayBoard(bool showMines = false) {
 
     cout << "\n     MINESWEEPER GAME\n";
@@ -102,116 +107,310 @@ void displayBoard(bool showMines = false) {
 
     cout << "   ";
 
-    for (int j = 0; j < SIZE; j++)
+    for (int j = 0; j < BOARD_SIZE; j++) {
         cout << j + 1 << " ";
+    }
 
     cout << endl;
 
-    for (int i = 0; i < SIZE; i++) {
+    for (int i = 0; i < BOARD_SIZE; i++) {
 
         cout << i + 1 << "  ";
 
-        for (int j = 0; j < SIZE; j++) {
+        for (int j = 0; j < BOARD_SIZE; j++) {
 
-            if (revealed[i][j] || (showMines && board[i][j] == '*'))
+            if (revealed[i][j] ||
+                (showMines && board[i][j] == '*')) {
+
                 cout << board[i][j] << " ";
-            else
+
+            } else {
                 cout << "# ";
+            }
         }
 
         cout << endl;
     }
+
+    cout << "\nCurrent Score: " << score << endl;
 }
 
-int main() {
+// Read a number with a 60-second deadline
+bool getTimedNumber(const string& prompt, int& number,
+                    ULONGLONG deadline) {
 
-    srand(time(0));
+    string input = "";
 
-    loadHighScore();
+    cout << prompt;
+    cout.flush();
 
-    initializeGame();
+    while (GetTickCount64() < deadline) {
 
-    int row, col;
-    int safeCells = 0;
+        if (_kbhit()) {
 
-    cout << "Welcome to Minesweeper!\n";
-    cout << "Find all safe cells and avoid mines.\n";
+            char ch = _getch();
 
-    cout << "\nPrevious High Score: " << highScore << endl;
+            // Enter key
+            if (ch == '\r') {
 
-    while (safeCells < SIZE * SIZE - MINES) {
+                cout << endl;
 
-        displayBoard();
+                if (input.empty()) {
+                    cout << "Please enter a number.\n";
+                    cout << prompt;
+                    input = "";
+                    continue;
+                }
 
-        cout << "\nCurrent Score: " << score << endl;
+                try {
+                    number = stoi(input);
+                    return true;
+                }
+                catch (...) {
+                    cout << "Invalid number. Try again.\n";
+                    cout << prompt;
+                    input = "";
+                }
+            }
+
+            // Backspace key
+            else if (ch == '\b') {
+
+                if (!input.empty()) {
+                    input.pop_back();
+                    cout << "\b \b";
+                }
+            }
+
+            // Accept digits only
+            else if (ch >= '0' && ch <= '9') {
+
+                input += ch;
+                cout << ch;
+                cout.flush();
+            }
+        }
+
+        Sleep(10);
+    }
+
+    cout << "\nTIME'S UP!\n";
+
+    return false;
+}
+
+// Get row and column within the same 60-second deadline
+bool getTimedCoordinates(int& row, int& col) {
+
+    ULONGLONG deadline = GetTickCount64() + 60000;
+
+    while (GetTickCount64() < deadline) {
+
+        int enteredRow, enteredCol;
+
+        if (!getTimedNumber(
+            "\nEnter row (1-9): ",
+            enteredRow, deadline)) {
+
+            return false;
+        }
+
+        if (!getTimedNumber(
+            "Enter column (1-9): ",
+            enteredCol, deadline)) {
+
+            return false;
+        }
+
+        if (enteredRow < 1 || enteredRow > BOARD_SIZE ||
+            enteredCol < 1 || enteredCol > BOARD_SIZE) {
+
+            cout << "Invalid position! Enter values from 1 to 9.\n";
+            continue;
+        }
+
+        row = enteredRow - 1;
+        col = enteredCol - 1;
+
+        if (revealed[row][col]) {
+
+            cout << "You already selected this cell. Try another one.\n";
+            continue;
+        }
+
+        return true;
+    }
+
+    cout << "\nTIME'S UP!\n";
+    return false;
+}
+
+// Normal input for regular turns
+void getNormalCoordinates(int& row, int& col) {
+
+    while (true) {
 
         cout << "\nEnter row (1-9): ";
-        cin >> row;
 
-        if (cin.fail()) {
-            cout << "Invalid input! Enter numbers only.\n";
+        if (!(cin >> row)) {
+            cout << "Please enter a valid number.\n";
             cin.clear();
-            cin.ignore(10000, '\n');
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
             continue;
         }
 
         cout << "Enter column (1-9): ";
-        cin >> col;
 
-        if (cin.fail()) {
-            cout << "Invalid input! Enter numbers only.\n";
+        if (!(cin >> col)) {
+            cout << "Please enter a valid number.\n";
             cin.clear();
-            cin.ignore(10000, '\n');
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
             continue;
         }
 
-        // Check position
-        if (row < 1 || row > 9 || col < 1 || col > 9) {
-            cout << "Invalid position! Try again.\n";
+        if (row < 1 || row > BOARD_SIZE ||
+            col < 1 || col > BOARD_SIZE) {
+
+            cout << "Invalid position! Enter values from 1 to 9.\n";
             continue;
         }
 
         row--;
         col--;
 
-        // Check repeated selection
         if (revealed[row][col]) {
-            cout << "Cell already opened! Choose another.\n";
+            cout << "You already selected this cell. Try another one.\n";
             continue;
         }
 
-        // Check mine
+        return;
+    }
+}
+
+// Main function
+int main() {
+
+    srand(static_cast<unsigned int>(time(0)));
+
+    loadHighScore();
+
+    initializeGame();
+
+    score = 0;
+
+    int safeCells = 0;
+
+    bool secondChanceUsed = false;
+    bool gameOver = false;
+
+    cout << "\nWELCOME TO MINESWEEPER!\n";
+    cout << "Find all safe cells and avoid mines.\n";
+
+    cout << "\nYou have one second chance if you hit your first mine!\n";
+
+    cout << "\nPrevious High Score: " << highScore << endl;
+
+    while (safeCells < BOARD_SIZE * BOARD_SIZE - MINES &&
+           !gameOver) {
+
+        displayBoard();
+
+        int row, col;
+
+        // Get normal input
+        getNormalCoordinates(row, col);
+
+        // Check whether selected cell contains a mine
         if (board[row][col] == '*') {
 
-            cout << "\nBOOM! You hit a mine!\n";
-            cout << "GAME OVER!\n";
+            // First mine: offer one second chance
+            if (!secondChanceUsed) {
 
-            displayBoard(true);
+                secondChanceUsed = true;
 
-            saveHighScore();
+                cout << "\nBOOM! You hit your first mine!\n";
 
-            return 0;
+                cout << "\nYOU HAVE ONE SECOND CHANCE!\n";
+
+                cout << "\nSECOND CHANCE! YOU HAVE 60 SECONDS!\n";
+
+                cout << "Select another cell before time runs out.\n";
+
+                // Give the player 60 seconds
+                if (!getTimedCoordinates(row, col)) {
+
+                    cout << "\nGAME OVER! You ran out of time.\n";
+                    gameOver = true;
+                    break;
+                }
+
+                // Check the second selection
+                if (board[row][col] == '*') {
+
+                    cout << "\nBOOM! You hit another mine!\n";
+                    cout << "GAME OVER!\n";
+
+                    gameOver = true;
+                    break;
+                }
+
+                // Second selection is safe
+                revealed[row][col] = true;
+                safeCells++;
+                score += 10;
+
+                cout << "\nAmazing! You survived your second chance!\n";
+                cout << "Safe cell! Nearby mines: "
+                     << board[row][col] << endl;
+
+                cout << "You earned 10 points!\n";
+            }
+
+            // A mine after the second chance has been used
+            else {
+
+                cout << "\nBOOM! You hit a mine!\n";
+                cout << "GAME OVER!\n";
+
+                gameOver = true;
+                break;
+            }
         }
 
-        // Reveal safe cell
-        revealed[row][col] = true;
-        safeCells++;
+        // Safe cell
+        else {
 
-        // Add 10 points
-        score += 10;
+            revealed[row][col] = true;
 
-        cout << "\nSafe cell! Nearby mines: "
-             << board[row][col] << endl;
+            safeCells++;
 
-        cout << "You earned 10 points!\n";
+            score += 10;
+
+            cout << "\nSafe cell! Nearby mines: "
+                 << board[row][col] << endl;
+
+            cout << "You earned 10 points!\n";
+        }
     }
 
-    cout << "\nCONGRATULATIONS!\n";
-    cout << "YOU WIN THE GAME!\n";
+    // Game completed successfully
+    if (safeCells == BOARD_SIZE * BOARD_SIZE - MINES) {
+
+        cout << "\nCONGRATULATIONS! YOU WON THE GAME!\n";
+    }
+
+    // Reveal all mines at the end
+    cout << "\nFINAL BOARD:\n";
 
     displayBoard(true);
 
+    // Save high score
     saveHighScore();
+
+    cout << "\nYour Score: " << score << endl;
+    cout << "High Score: " << highScore << endl;
+
+    cout << "\nThanks for playing Minesweeper!\n";
 
     return 0;
 }
